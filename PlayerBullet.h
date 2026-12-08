@@ -23,11 +23,14 @@ private:
 
 	KamataEngine::Camera* camera_ = nullptr;
 
+	// 弾の大きさ(モデルの直径が約0.57なので、1.0 で約0.57、1.5 で約0.85)
+	static inline const float kScale = 1.8f;
+
 	// 速度(1フレームあたりの移動量)
 	Vector3 velocity_ = {};
 
 	// 寿命(フレーム数)
-	static inline const int32_t kLifeTime = 60 * 2;
+	static inline const int32_t kLifeTime = 40;
 
 	// 経過フレーム
 	int32_t deathTimer_ = kLifeTime;

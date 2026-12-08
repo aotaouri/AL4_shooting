@@ -11,7 +11,7 @@ void PlayerBullet::Initialize(KamataEngine::Model* model, KamataEngine::Camera* 
 
 	worldTransform_.Initialize();
 	worldTransform_.translation_ = position;
-	worldTransform_.scale_ = {0.5f, 0.5f, 0.5f};
+	worldTransform_.scale_ = {kScale, kScale, kScale};
 }
 
 void PlayerBullet::Update() {
@@ -29,7 +29,4 @@ void PlayerBullet::Update() {
 	UpdateWorldTransform(worldTransform_);
 }
 
-void PlayerBullet::Draw()
-{ 
-	model_->Draw(worldTransform_, *camera_);
-}
+void PlayerBullet::Draw() { model_->Draw(worldTransform_, *camera_); }

@@ -6,8 +6,7 @@
 
 using namespace KamataEngine;
 
-Player::~Player()
-{
+Player::~Player() {
 	for (PlayerBullet* bullet : bullets_) {
 		delete bullet;
 	}
@@ -29,6 +28,11 @@ void Player::Initialize(KamataEngine::Model* model, KamataEngine::Model* modelBu
 void Player::Update() {
 
 	Input* input = Input::GetInstance();
+
+	// 無敵時間のカウントダウン
+	if (invincibleTimer_ > 0) {
+		--invincibleTimer_;
+	}
 
 	// 入力から移動方向を決める(X・Z 平面)
 	Vector3 direction = {0.0f, 0.0f, 0.0f};
@@ -61,9 +65,15 @@ void Player::Update() {
 	worldTransform_.translation_.x += velocity_.x;
 	worldTransform_.translation_.z += velocity_.z;
 
-	// 左クリックで弾を撃つ
-	if (input->IsTriggerMouse(0)) {
+	// 発射間隔のカウントダウン
+	if (fireTimer_ > 0) {
+		--fireTimer_;
+	}
+
+	// 左クリックを押している間、一定間隔で弾を撃つ
+	if (input->IsPressMouse(0) && fireTimer_ <= 0) {
 		Attack();
+		fireTimer_ = kFireInterval;
 	}
 
 	// 弾の更新
@@ -82,7 +92,6 @@ void Player::Update() {
 
 	// 行列を更新して転送
 	UpdateWorldTransform(worldTransform_);
-
 }
 
 void Player::Attack() {
@@ -95,7 +104,7 @@ void Player::Attack() {
 	bullets_.push_back(newBullet);
 }
 
-//プレイヤーの弾の当たり判定
+// プレイヤーの弾の当たり判定
 bool Player::HitBullet(const Vector3& enemyPos, float enemyRadius) {
 
 	// 弾の半径(モデルの大きさに合わせて調整)
@@ -116,9 +125,7 @@ bool Player::HitBullet(const Vector3& enemyPos, float enemyRadius) {
 	return false;
 }
 
-void Player::RefreshTransform() {
-	UpdateWorldTransform(worldTransform_); 
-}
+void Player::RefreshTransform() { UpdateWorldTransform(worldTransform_); }
 
 void Player::RemoveBulletsHitWall(const Stage& stage) {
 
@@ -146,14 +153,51 @@ void Player::LookAt(const Vector3& target) {
 	worldTransform_.rotation_.y = std::atan2(diffX, diffZ);
 }
 
+bool Player::TakeDamage(int damage) {
+
+	// 無敵中、または死亡済みなら受けない
+	if (invincibleTimer_ > 0 || IsDead()) {
+		return false;
+	}
+
+	hp_ -= damage;
+	invincibleTimer_ = kInvincibleTime;
+
+	// HP が 0 になったら残機を 1 減らす
+	if (hp_ <= 0) {
+		hp_ = 0;
+		--lives_;
+		if (lives_ > 0) {
+			// 残機が残っていれば、HP を全回復して、長めの無敵で復活する
+			hp_ = kMaxHp;
+			invincibleTimer_ = kRespawnInvincibleTime;
+		}
+	}
+	return true;
+}
+
+void Player::Heal(int amount) {
+
+	// 死亡後は回復しない
+	if (IsDead()) {
+		return;
+	}
+
+	hp_ += amount;
+	if (hp_ > kMaxHp) {
+		hp_ = kMaxHp;
+	}
+}
+
 void Player::Draw() {
 
-
-
-	model_->Draw(worldTransform_, *camera_);
+	// 無敵中は 4 フレームごとに表示/非表示を切り替えて点滅させる
+	bool visible = (invincibleTimer_ <= 0) || ((invincibleTimer_ / 4) % 2 != 0);
+	if (visible) {
+		model_->Draw(worldTransform_, *camera_);
+	}
 
 	for (PlayerBullet* bullet : bullets_) {
 		bullet->Draw();
 	}
-
 }

@@ -30,10 +30,9 @@ const char* kMapData[] = {
     "....................", // 19
 };
 } // namespace
-
-void Stage::Initialize(Model* model, Camera* camera, std::mt19937& randomEngine) {
-
-	model_ = model;
+void Stage::Initialize(Model* modelWall, Model* modelFloor, Camera* camera, std::mt19937& randomEngine) {
+	model_ = modelWall;
+	modelFloor_ = modelFloor;
 	camera_ = camera;
 
 	// 固定マップの代わりに、ランダムなマップを作る
@@ -61,12 +60,11 @@ void Stage::Initialize(Model* model, Camera* camera, std::mt19937& randomEngine)
 		}
 	}
 
-		// 巨大な床を1枚だけ敷く(cube.obj が 2x2x2 の前提)
+	// 巨大な床を1枚だけ敷く(cube.obj が 2x2x2 の前提)
 	bigFloorTransform_.Initialize();
 	bigFloorTransform_.translation_ = {0.0f, kFloorY - 0.1f, 0.0f};
 	bigFloorTransform_.scale_ = {kFloorHalfSize / 1.0f, 0.1f, kFloorHalfSize / 1.0f};
 	UpdateWorldTransform(bigFloorTransform_);
-
 }
 
 bool Stage::IsWall(int gridX, int gridZ) const {
@@ -106,7 +104,7 @@ bool Stage::HasLineOfSight(const Vector3& startPos, const Vector3& endPos) const
 	int stepX = (dx >= 0.0f) ? 1 : -1;
 	int stepZ = (dz >= 0.0f) ? 1 : -1;
 
-		// 1マス分の間隔 tDelta(0 除算の回避に大きな値を入れる)
+	// 1マス分の間隔 tDelta(0 除算の回避に大きな値を入れる)
 	constexpr float kHuge = 1e30f;
 	float tDeltaX = (dx != 0.0f) ? std::abs(1.0f / dx) : kHuge;
 	float tDeltaZ = (dz != 0.0f) ? std::abs(1.0f / dz) : kHuge;
@@ -215,10 +213,27 @@ void Stage::GenerateRandomMap(std::mt19937& randomEngine) {
 
 	std::uniform_real_distribution<float> dist(0.0f, 1.0f);
 
-	map_.clear();
-	for (int r = 0; r < kMapHeight; ++r) {
-		std::string row(kMapWidth, '.');
+	// 先に全マスを空きで作り、壁を置くたびに周囲を確認する
+	std::vector<std::string> grid(kMapHeight, std::string(kMapWidth, '.'));
 
+	// (row, col) の周囲 kWallGap マス以内に、すでに壁があるか
+	auto hasNearbyWall = [&](int row, int col) {
+		for (int dr = -kWallGap; dr <= kWallGap; ++dr) {
+			for (int dc = -kWallGap; dc <= kWallGap; ++dc) {
+				int r = row + dr;
+				int c = col + dc;
+				if (r < 0 || r >= kMapHeight || c < 0 || c >= kMapWidth) {
+					continue;
+				}
+				if (grid[r][c] == '#') {
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+
+	for (int r = 0; r < kMapHeight; ++r) {
 		for (int c = 0; c < kMapWidth; ++c) {
 			// 原点(プレイヤーの開始位置)のマス。IsWall と同じ式で座標を対応させる
 			int gridX = c - kMapWidth / 2;
@@ -229,12 +244,18 @@ void Stage::GenerateRandomMap(std::mt19937& randomEngine) {
 				continue;
 			}
 
+			// 近くに壁があるマスには置かない(敵が引っかからないように間隔を空ける)
+			if (hasNearbyWall(r, c)) {
+				continue;
+			}
+
 			if (dist(randomEngine) < kWallRate) {
-				row[c] = '#';
+				grid[r][c] = '#';
 			}
 		}
-		map_.push_back(row);
 	}
+
+	map_ = grid;
 }
 
 bool Stage::IsInsideMap(const Vector3& pos) const {
@@ -328,7 +349,7 @@ bool Stage::GetFlowDirection(const Vector3& pos, Vector3* outDir) const {
 }
 
 void Stage::Draw() {
-	model_->Draw(bigFloorTransform_, *camera_);
+	modelFloor_->Draw(bigFloorTransform_, *camera_);
 	for (WorldTransform& wt : wallTransforms_) {
 		model_->Draw(wt, *camera_);
 	}
